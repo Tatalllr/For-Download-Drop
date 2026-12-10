@@ -27,13 +27,16 @@ jobs:
       - name: Unpack
         run: |
           set -e
-          mkdir -p out
-          if file payload.bin | grep -qi zip; then
-            unzip -o -q payload.bin -d out
-          else
-            cp payload.bin out/
+          ls -lh payload.bin
+          file payload.bin
+          if ! file payload.bin | grep -qi zip; then
+            echo "NOT A ZIP - first 400 bytes:"
+            head -c 400 payload.bin
+            exit 1
           fi
-          echo "--- big files ---"
+          mkdir -p out
+          python3 -c "import zipfile; z=zipfile.ZipFile('payload.bin'); print('entries:', len(z.namelist())); [print(' ', n) for n in z.namelist()[:30]]; z.extractall('out')"
+          echo '--- big files ---'
           find out -type f -size +1M -printf '%p  %s bytes\n'
       - name: Publish release
         env:
@@ -42,7 +45,7 @@ jobs:
         run: |
           set -e
           mapfile -t FILES < <(find out -type f -size +1M)
-          if [ ${#FILES[@]} -eq 0 ]; then echo "NO BIG FILE - 可能下到的是网页"; exit 1; fi
+          if [ ${#FILES[@]} -eq 0 ]; then echo "NO BIG FILE - maybe an HTML page was downloaded"; exit 1; fi
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" "${FILES[@]}" --title "$TAG" --notes "mirrored from Dropbox"
           echo "OK: https://github.com/${{ github.repository }}/releases/tag/$TAG"
